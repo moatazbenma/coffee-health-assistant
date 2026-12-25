@@ -1,5 +1,6 @@
 # Values come from environment variables (see .env.example / docker-compose.yml).
 # The defaults after ":" are for running the backend on the host against Docker MySQL on port 3307.
+# Secrets (webhook secret, seed passwords) have NO default: set them in .env. The app refuses to start without them.
 server:
   port: ${SERVER_PORT:8081}
   servlet:
@@ -42,7 +43,8 @@ app:
     base-url: ${ML_BASE_URL:http://localhost:8000}
     timeout-ms: 2000
   payment:
-    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:local-dev-webhook-secret-change-me}
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET}
+    # Read when a payment is simulated (not at start-up), so tests can point it at their random port.
     webhook-url: ${PAYMENT_WEBHOOK_URL:http://localhost:${server.port}/api/payments/webhook}
     expiry-minutes: 15
   caffeine:
@@ -54,6 +56,6 @@ app:
     high-sugar-g: 20
   seed:
     admin-email: ${SEED_ADMIN_EMAIL:admin@coffee.local}
-    admin-password: ${SEED_ADMIN_PASSWORD:Admin123!}
+    admin-password: ${SEED_ADMIN_PASSWORD}
     customer-email: ${SEED_CUSTOMER_EMAIL:customer@coffee.local}
-    customer-password: ${SEED_CUSTOMER_PASSWORD:Customer123!}
+    customer-password: ${SEED_CUSTOMER_PASSWORD}

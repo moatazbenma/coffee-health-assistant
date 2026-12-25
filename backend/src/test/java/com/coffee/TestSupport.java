@@ -3,12 +3,16 @@ package com.coffee;
 import com.coffee.auth.Role;
 import com.coffee.auth.User;
 import com.coffee.auth.UserRepository;
+import com.coffee.payment.WebhookSigner;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 
 import jakarta.servlet.http.Cookie;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -49,6 +53,12 @@ public abstract class TestSupport {
     @Autowired
     protected PasswordEncoder passwordEncoder;
 
+    @Autowired
+    protected ObjectMapper objectMapper;
+
+    @Autowired
+    protected WebhookSigner webhookSigner;
+
     protected static String uniqueEmail(String prefix) {
         return prefix + "-" + UUID.randomUUID().toString().substring(0, 8) + "@test.local";
     }
@@ -79,5 +89,44 @@ public abstract class TestSupport {
                 .andExpect(status().isOk())
                 .andReturn();
         return (MockHttpSession) result.getRequest().getSession(false);
+    }
+
+    protected JsonNode json(MvcResult result) throws Exception {
+        return objectMapper.readTree(result.getResponse().getContentAsByteArray());
+    }
+
+    /** Places an order (body like {"items":[...]}) and returns the OrderDto as JSON. */
+    protected JsonNode placeOrder(MockHttpSession customer, String body) throws Exception {
+        return json(mvc.perform(post("/api/orders").session(customer).with(realCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andReturn());
+    }
+
+    /** Admin creates a product and returns its id. */
+    protected long createProduct(MockHttpSession admin, String name, long priceIdr, int caffeineMg) throws Exception {
+        String body = """
+                {"name":"%s","description":"test product","category":"ESPRESSO","priceIdr":%d,
+                 "caffeineMg":%d,"sugarG":5,"containsLactose":false,"sweetness":2,"bitterness":4,
+                 "acidity":3,"milkiness":1,"available":true}""".formatted(name, priceIdr, caffeineMg);
+        return json(mvc.perform(post("/api/admin/products").session(admin).with(realCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andReturn()).get("id").asLong();
+    }
+
+    protected static String webhookBody(String eventId, String reference, long amountIdr, String status) {
+        return """
+                {"eventId":"%s","reference":"%s","amountIdr":%d,"status":"%s","occurredAt":"2026-12-25T03:05:00Z"}"""
+                .formatted(eventId, reference, amountIdr, status);
+    }
+
+    /** Sends a webhook signed with the real secret, like the payment provider does (no session, no CSRF). */
+    protected ResultActions sendSignedWebhook(String body) throws Exception {
+        byte[] raw = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return mvc.perform(post("/api/payments/webhook")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Signature", webhookSigner.sign(raw))
+                .content(raw));
     }
 }

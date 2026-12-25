@@ -1,7 +1,9 @@
 # Test profile: in-memory H2 in MySQL mode, same Flyway migrations as production.
+# ${random.uuid} gives every Spring test context its own empty database, so data created by one
+# test class (new products, orders) cannot change the results of another test class.
 spring:
   datasource:
-    url: jdbc:h2:mem:coffee;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    url: jdbc:h2:mem:coffee-${random.uuid};MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
     username: sa
     password: ""
     driver-class-name: org.h2.Driver
@@ -10,4 +12,8 @@ spring:
 
 app:
   payment:
+    # Test-only values, never used outside the tests.
     webhook-secret: test-webhook-secret
+  seed:
+    admin-password: test-admin-password
+    customer-password: test-customer-password

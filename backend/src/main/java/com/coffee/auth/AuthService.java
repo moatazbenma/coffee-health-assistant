@@ -7,6 +7,7 @@ import com.coffee.common.ApiException;
 import com.coffee.profile.ProfileService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -56,8 +57,14 @@ public class AuthService {
         if (users.existsByEmail(email)) {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_TAKEN", "This email is already registered");
         }
-        User user = users.save(new User(email, passwordEncoder.encode(request.password()),
-                request.name().trim(), Role.CUSTOMER, Instant.now(clock)));
+        User user;
+        try {
+            user = users.saveAndFlush(new User(email, passwordEncoder.encode(request.password()),
+                    request.name().trim(), Role.CUSTOMER, Instant.now(clock)));
+        } catch (DataIntegrityViolationException e) {
+            // Two registrations with the same email at the same moment: the unique index stops the second one.
+            throw new ApiException(HttpStatus.CONFLICT, "EMAIL_TAKEN", "This email is already registered");
+        }
         profiles.createDefault(user.getId());
         return user;
     }

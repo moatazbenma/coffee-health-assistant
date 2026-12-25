@@ -150,4 +150,31 @@ class AuthApiTest extends TestSupport {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
+
+    @Test
+    void passwordOver72BytesIsRejectedWith400() throws Exception {
+        // 40 characters (passes the 8..72 character rule) but 80 bytes in UTF-8: too long for BCrypt.
+        String password = "\u00e9".repeat(40);
+        mvc.perform(post("/api/auth/register").with(realCsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"%s\",\"name\":\"Long\"}"
+                                .formatted(uniqueEmail("long"), password)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.password").exists());
+
+        // 36 x "\u00e9" = 72 bytes is still allowed
+        mvc.perform(post("/api/auth/register").with(realCsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"%s\",\"name\":\"Ok\"}"
+                                .formatted(uniqueEmail("ok72"), "\u00e9".repeat(36))))
+                .andExpect(status().isCreated());
+
+        // login with a too-long password is a normal "wrong password", not a server error
+        mvc.perform(post("/api/auth/login").with(realCsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(uniqueEmail("x"), password)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("BAD_CREDENTIALS"));
+    }
 }

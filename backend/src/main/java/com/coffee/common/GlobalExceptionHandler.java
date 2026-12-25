@@ -106,8 +106,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleOther(Exception ex) {
-        // Log only the exception type and message, never request bodies (they may contain health data).
-        log.error("Unexpected error: {}", ex.getClass().getName(), ex);
+        // Log only the exception class name. No stack trace and no messages: they can contain
+        // SQL bind values, request bodies or profile (health) data.
+        log.error("Unexpected error of type {} (details are not logged on purpose)", ex.getClass().getName());
         return build(ApiError.of(500, "INTERNAL_ERROR", "Something went wrong. Please try again later."));
     }
 
