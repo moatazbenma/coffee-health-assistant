@@ -37,14 +37,22 @@ export default function PaymentPage() {
     };
   }, []);
 
+  // Every GET gets a number. A simulate call bumps the number, so a poll that started before
+  // (or during) the simulate call cannot overwrite the newer status when it comes back late.
+  const requestSeq = useRef(0);
+  const simulating = useRef(false);
+
   const load = useCallback(async () => {
+    if (simulating.current) return; // the simulate call will load the fresh status itself
+    const seq = ++requestSeq.current;
+    const isCurrent = () => alive.current && seq === requestSeq.current && !simulating.current;
     try {
       const p = await api('/payments/' + encodeURIComponent(paymentId));
-      if (!alive.current) return;
+      if (!isCurrent()) return;
       setPayment(p);
       setLoadError(null);
     } catch (err) {
-      if (alive.current) setLoadError(err);
+      if (isCurrent()) setLoadError(err);
     } finally {
       if (alive.current) setLoading(false);
     }
@@ -96,25 +104,35 @@ export default function PaymentPage() {
   async function simulate(outcome) {
     setBusy(true);
     setActionError(null);
+    simulating.current = true;
+    requestSeq.current += 1; // ignore any poll that is still in flight
+    let result = null;
+    let failure = null;
     try {
-      const p = await api('/payments/' + encodeURIComponent(paymentId) + '/simulate', {
+      result = await api('/payments/' + encodeURIComponent(paymentId) + '/simulate', {
         method: 'POST',
         body: { outcome },
       });
-      if (!alive.current) return;
-      if (p && p.status) setPayment(p);
-      else await load();
     } catch (err) {
-      if (!alive.current) return;
-      if (err.code === 'PAYMENT_NOT_PENDING') {
+      failure = err;
+    } finally {
+      requestSeq.current += 1; // also ignore polls that started during the call
+      simulating.current = false;
+    }
+    if (!alive.current) return;
+    if (failure) {
+      if (failure.code === 'PAYMENT_NOT_PENDING') {
         setActionError({ message: 'This payment is no longer pending.' });
       } else {
-        setActionError(err);
+        setActionError(failure);
       }
       await load(); // show the real status from the backend
-    } finally {
-      if (alive.current) setBusy(false);
+    } else if (result && result.status) {
+      setPayment(result);
+    } else {
+      await load();
     }
+    if (alive.current) setBusy(false);
   }
 
   const banner = (

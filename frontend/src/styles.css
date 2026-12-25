@@ -216,3 +216,37 @@ th { font-size: 0.875rem; color: var(--muted); }
 /* Admin form */
 .form-grid { display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
 @media (min-width: 600px) { .form-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* Bar chart (CSS only) */
+.bar-chart { list-style: none; padding: 0; margin: 0.5rem 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.bar-row { display: grid; grid-template-columns: 4rem 1fr auto; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
+.bar-label { white-space: nowrap; color: var(--muted); }
+.bar-track { display: block; height: 1rem; background: #efe7de; border-radius: 4px; overflow: hidden; min-width: 0; }
+.bar-fill { display: block; height: 100%; background: var(--brown); border-radius: 4px; }
+.bar-value { white-space: nowrap; font-weight: 600; text-align: right; min-width: 3.5rem; }
+
+/* Stat tiles */
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-bottom: 1rem; }
+@media (min-width: 600px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+.tile { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem; }
+.tile-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; margin: 0 0 0.25rem; }
+.tile-value { font-size: 1.35rem; font-weight: 700; margin: 0; word-break: break-word; }
+.tiles-wide { grid-template-columns: 1fr; }
+@media (min-width: 600px) { .tiles-wide { grid-template-columns: repeat(2, 1fr); } }
+
+/* Caffeine */
+.big-number { font-size: 2.25rem; font-weight: 700; line-height: 1.1; margin: 0.25rem 0; }
+.big-number .unit { font-size: 1rem; font-weight: 400; color: var(--muted); }
+.progress { height: 1rem; background: #efe7de; border-radius: 999px; overflow: hidden; margin: 0.5rem 0; }
+.progress-fill { height: 100%; background: var(--green); border-radius: 999px; }
+.progress-fill.warn { background: #c98a00; }
+.progress-fill.over { background: var(--red); }
+.alert-danger { background: var(--red); color: var(--white); font-weight: 700; }
+
+/* Recommendations */
+.rec-rank { font-size: 0.8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; margin: 0; }
+.score { font-weight: 700; color: var(--green); }
+.reason { font-size: 0.9rem; background: var(--cream); border-radius: var(--radius); padding: 0.4rem 0.6rem; }
+.history-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.history-list li { border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+.history-list ol { margin: 0.25rem 0 0; padding-left: 1.25rem; }

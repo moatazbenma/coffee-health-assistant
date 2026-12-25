@@ -209,13 +209,13 @@ export default function AdminProductsPage() {
   }, [load]);
 
   function replace(p) {
-    setProducts((list) => list.map((x) => (x.id === p.id ? p : x)));
+    setProducts((list) => (list || []).map((x) => (x.id === p.id ? p : x)));
   }
 
   async function save(body) {
     if (editing === 'new') {
       const created = await api('/admin/products', { method: 'POST', body });
-      setProducts((list) => [...list, created]);
+      setProducts((list) => [...(list || []), created]);
       setNotice(created.name + ' added.');
     } else {
       const updated = await api('/admin/products/' + editing.id, { method: 'PUT', body });
@@ -259,7 +259,7 @@ export default function AdminProductsPage() {
         }
         throw err;
       }
-      setProducts((list) => list.filter((x) => x.id !== p.id));
+      setProducts((list) => (list || []).filter((x) => x.id !== p.id));
       setNotice(p.name + ' deleted.');
     });
   }
@@ -270,7 +270,7 @@ export default function AdminProductsPage() {
     <div>
       <div className="row">
         <h1>Products</h1>
-        {editing === null && (
+        {editing === null && products !== null && (
           <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>
             Add product
           </button>

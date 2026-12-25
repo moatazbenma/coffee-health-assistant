@@ -30,3 +30,19 @@ export function categoryLabel(c) {
 
 // Caffeine at or below this is shown as "Decaf".
 export const DECAF_MAX_MG = 5;
+
+// Plain Asia/Jakarta calendar date "2026-12-25" -> "Fri 25" (no time zone shift).
+export function formatShortDay(isoDate) {
+  if (!isoDate || typeof isoDate !== 'string') return '-';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return isoDate;
+  const date = new Date(y, m - 1, d);
+  const weekday = date.toLocaleDateString('en-GB', { weekday: 'short' });
+  return weekday + ' ' + d;
+}
+
+// 0.87 -> "87%"
+export function formatPercent(score) {
+  if (score == null || Number.isNaN(Number(score))) return '-';
+  return Math.round(Number(score) * 100) + '%';
+}
