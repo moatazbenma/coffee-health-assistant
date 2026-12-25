@@ -136,7 +136,6 @@ export default function CaffeinePage() {
           </>
         )}
         <p className="muted small">Counted from paid orders only, by payment time (Asia/Jakarta).</p>
-        <Disclaimer />
       </section>
     </div>
   );
