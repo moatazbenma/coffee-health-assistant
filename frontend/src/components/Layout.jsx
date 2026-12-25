@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { useCart } from '../cart/CartContext.jsx';
+import ErrorMessage from './ErrorMessage.jsx';
 
-// Cart item count comes from a prop for now; the cart is built in Phase 3.
-export default function Layout({ cartCount = 0 }) {
-  const { user, logout } = useAuth();
+export default function Layout() {
+  const { user, logout, startError, reload } = useAuth();
+  const { count: cartCount } = useCart();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
@@ -50,9 +52,10 @@ export default function Layout({ cartCount = 0 }) {
             className="menu-button"
             aria-expanded={open}
             aria-controls="main-nav"
+            aria-label={open ? 'Close navigation' : 'Open navigation'}
             onClick={() => setOpen((o) => !o)}
           >
-            {open ? 'Close' : 'Menu'}
+            {open ? '\u2715 Close' : '\u2630 Navigation'}
           </button>
           <nav id="main-nav" className={open ? 'nav nav-open' : 'nav'}>
             {links.map(([to, label]) => (
@@ -69,6 +72,9 @@ export default function Layout({ cartCount = 0 }) {
         </div>
       </header>
       <main className="container">
+        {startError && (
+          <ErrorMessage error={startError} onRetry={reload} />
+        )}
         <Outlet />
       </main>
     </>

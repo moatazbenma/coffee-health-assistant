@@ -166,3 +166,53 @@ th { font-size: 0.875rem; color: var(--muted); }
   border-radius: 999px;
   background: #eee;
 }
+
+/* Status badges */
+.badge-green { background: var(--green-bg); color: var(--green); }
+.badge-red { background: var(--red-bg); color: var(--red); }
+.badge-blue { background: var(--blue-bg); color: var(--blue); }
+.badge-amber { background: var(--amber-bg); color: #7a4b00; }
+.badge-grey { background: #eee; color: #555; }
+.badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0; }
+
+/* Menu and products */
+.list-plain { list-style: none; padding: 0; margin: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; }
+.product-card { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0; }
+.product-card > .btn, .product-card > .actions { margin-top: auto; }
+.product-card p { margin: 0.25rem 0; }
+.product-card.unavailable { opacity: 0.75; border-style: dashed; }
+.product-name { margin: 0; font-size: 1.1rem; }
+.price { white-space: nowrap; }
+.facts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0.4rem 0; }
+.facts dt { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
+.facts dd { margin: 0; }
+.flavors { font-size: 0.875rem; }
+.small { font-size: 0.875rem; }
+.mono { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+
+/* Cart and orders */
+.cart-line { border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+.qty { display: flex; align-items: center; gap: 0.35rem; }
+.qty-value { min-width: 2ch; text-align: center; font-weight: 700; }
+.total { border-top: 1px solid var(--border); padding-top: 0.6rem; margin: 0.75rem 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.order-items { list-style: none; padding: 0; margin: 0.5rem 0; display: flex; flex-direction: column; gap: 0.25rem; }
+
+/* Payment */
+.sim-banner {
+  background: #7a4b00;
+  color: var(--white);
+  font-weight: 700;
+  font-size: 1.15rem;
+  text-align: center;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  margin-bottom: 1rem;
+}
+.qr { text-align: center; margin: 0.75rem 0; }
+.qr img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+
+/* Admin form */
+.form-grid { display: grid; grid-template-columns: 1fr; gap: 0.75rem; }
+@media (min-width: 600px) { .form-grid { grid-template-columns: repeat(2, 1fr); } }

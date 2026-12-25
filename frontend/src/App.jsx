@@ -3,7 +3,6 @@ import { useAuth, homeFor } from './auth/AuthContext.jsx';
 import RequireRole from './auth/RequireRole.jsx';
 import Layout from './components/Layout.jsx';
 import Loading from './components/Loading.jsx';
-import ErrorMessage from './components/ErrorMessage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
@@ -18,8 +17,10 @@ import AdminOrdersPage from './pages/admin/AdminOrdersPage.jsx';
 import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage.jsx';
 
 function Home() {
-  const { user, loading } = useAuth();
+  const { user, loading, startError } = useAuth();
   if (loading) return <Loading />;
+  // Backend unreachable: Layout shows the start-up error banner on every route.
+  if (startError) return null;
   return <Navigate to={user ? homeFor(user) : '/menu'} replace />;
 }
 
@@ -36,14 +37,10 @@ const customer = (el) => <RequireRole role="CUSTOMER">{el}</RequireRole>;
 const admin = (el) => <RequireRole role="ADMIN">{el}</RequireRole>;
 
 export default function App() {
-  const { startError, reload } = useAuth();
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route
-          index
-          element={startError ? <ErrorMessage error={startError} onRetry={reload} /> : <Home />}
-        />
+        <Route index element={<Home />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/menu" element={<MenuPage />} />
