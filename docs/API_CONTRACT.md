@@ -234,7 +234,7 @@ CUSTOMER. Request — only ids and quantities:
 { "items": [ { "productId": 1, "quantity": 2 } ] }
 ```
 Validation: 1..20 items; quantity 1..20; productId required. Any other field (e.g. `price`) is ignored.
-Duplicate productIds are merged (quantities summed).
+Duplicate productIds are merged (quantities summed); a merged quantity above 20 -> `400 VALIDATION_ERROR`.
 The backend loads every product, rejects unknown/unavailable ones (`409 PRODUCT_UNAVAILABLE`),
 computes the total from database prices, saves unit price, name and caffeine mg per item,
 creates the order (`CREATED`) and a `PENDING` payment (expires 15 minutes after creation).
@@ -257,6 +257,8 @@ Allowed changes:
 - `PREPARING -> COMPLETED`
 - `PREPARING -> CANCELLED`
 Anything else -> `409 INVALID_STATUS_CHANGE`. Response `200`: `OrderDto`.
+Cancelling an order whose payment is still `PENDING` sets that payment to `FAILED` (so a cancelled order can never be paid).
+Simulate and webhook on the payment of a `CANCELLED` order -> `409 PAYMENT_NOT_PENDING`.
 
 ---
 

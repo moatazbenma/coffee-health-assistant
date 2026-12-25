@@ -30,3 +30,8 @@ Choices made by the master agent where the brief left room. Each with the reason
 16. **Registration logs the user in** immediately (fewer steps for the demo path).
 17. **Seed users created by a Java runner** (not SQL) because passwords come from `.env` and must be BCrypt-hashed.
 18. **MySQL image `mysql:8.4`** (current MySQL 8 LTS).
+19. **Cancel marks a pending payment FAILED.** Otherwise a cancelled order could still be paid and count caffeine.
+20. **Merged checkout quantity max 20 per product** (same limit as a single line).
+21. **JPA entity `CustomerOrder`** for table `orders`, because `ORDER` is a JPQL keyword.
+22. **Secrets have no defaults in `application.yml`.** The backend refuses to start without `PAYMENT_WEBHOOK_SECRET`
+    and the seed passwords (they come from `.env`). Tests use their own values in `application-test.yml`.
