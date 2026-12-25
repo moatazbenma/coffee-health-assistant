@@ -1,0 +1,27 @@
+# Secrets
+.env
+*.env.local
+
+# Node / frontend
+node_modules/
+frontend/dist/
+
+# Java / Maven
+target/
+*.class
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
