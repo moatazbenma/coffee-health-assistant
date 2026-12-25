@@ -1,0 +1,28 @@
+{
+  "data": "synthetic",
+  "seed": 42,
+  "rows": 5000,
+  "split": {
+    "train": 3500,
+    "validation": 750,
+    "test": 750
+  },
+  "positive_rate": 0.4598,
+  "mlp_epochs_trained": 31,
+  "test_metrics": {
+    "mlp": {
+      "accuracy": 0.784,
+      "precision": 0.7607,
+      "recall": 0.7739,
+      "f1": 0.7672,
+      "roc_auc": 0.8675
+    },
+    "logistic_regression": {
+      "accuracy": 0.644,
+      "precision": 0.6364,
+      "recall": 0.5275,
+      "f1": 0.5769,
+      "roc_auc": 0.6993
+    }
+  }
+}
