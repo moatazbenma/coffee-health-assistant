@@ -58,6 +58,8 @@ Error codes used:
 | 409 | `PRODUCT_HAS_ORDERS` | Delete product that appears in an order |
 | 409 | `INVALID_STATUS_CHANGE` | Order status change not allowed (e.g. unpaid -> PREPARING) |
 | 409 | `PAYMENT_NOT_PENDING` | Simulate/webhook on a payment that is not `PENDING` (paid, failed or expired) |
+| 405 | `METHOD_NOT_ALLOWED` | HTTP method not supported |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Body is not JSON |
 | 503 | `ML_UNAVAILABLE` | ML service down, slow (> 2 s) or returned bad data |
 | 500 | `INTERNAL_ERROR` | Anything else (message must not leak internals) |
 
@@ -307,7 +309,7 @@ Processing order (nothing changes unless all checks pass):
 3. Unknown reference -> `404 UNKNOWN_REFERENCE`.
 4. Amount differs -> `400 AMOUNT_MISMATCH`.
 5. Payment not `PENDING` (after expiry check) -> `409 PAYMENT_NOT_PENDING`.
-6. Store event id (table `payment_event`, unique column `event_id`), set status, set `paidAt` = server time now
+6. Store event id (table `payment_events`, unique column `event_id`), set status, set `paidAt` = server time now
    when `PAID`. Response `200 {"result":"APPLIED"}`.
 
 ---
@@ -474,3 +476,9 @@ Totals only, never health data or customer details.
   admin (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`, role ADMIN), customer (`SEED_CUSTOMER_EMAIL` / `SEED_CUSTOMER_PASSWORD`,
   role CUSTOMER, complete profile), and ~6 past orders for the customer over the last 6 days with `PAID` payments
   (plus one `FAILED`), so charts are not empty.
+
+---
+
+## 12. Testing notes (backend)
+- In MockMvc tests use `TestSupport.realCsrf()` (sends `XSRF-TOKEN` cookie + `X-XSRF-TOKEN` header like a browser),
+  not spring-security-test's `csrf()`, which swaps the shared token repository and breaks other tests in the same context.

@@ -1,0 +1,59 @@
+# Values come from environment variables (see .env.example / docker-compose.yml).
+# The defaults after ":" are for running the backend on the host against Docker MySQL on port 3307.
+server:
+  port: ${SERVER_PORT:8081}
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+  error:
+    include-message: never
+    include-stacktrace: never
+
+spring:
+  application:
+    name: coffee-backend
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3307/coffee}
+    username: ${DB_USER:coffee}
+    password: ${DB_PASSWORD:coffee_local_pw}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        # Store every Instant as UTC in a plain DATETIME(6)/TIMESTAMP column (same on MySQL and H2).
+        jdbc:
+          time_zone: UTC
+        type:
+          preferred_instant_jdbc_type: TIMESTAMP
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    time-zone: UTC
+
+app:
+  ml:
+    base-url: ${ML_BASE_URL:http://localhost:8000}
+    timeout-ms: 2000
+  payment:
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:local-dev-webhook-secret-change-me}
+    webhook-url: ${PAYMENT_WEBHOOK_URL:http://localhost:${server.port}/api/payments/webhook}
+    expiry-minutes: 15
+  caffeine:
+    adult-limit-mg: 400
+    pregnant-or-high-limit-mg: 200
+    under-18-limit-mg: 100
+    timezone: Asia/Jakarta
+  health:
+    high-sugar-g: 20
+  seed:
+    admin-email: ${SEED_ADMIN_EMAIL:admin@coffee.local}
+    admin-password: ${SEED_ADMIN_PASSWORD:Admin123!}
+    customer-email: ${SEED_CUSTOMER_EMAIL:customer@coffee.local}
+    customer-password: ${SEED_CUSTOMER_PASSWORD:Customer123!}
