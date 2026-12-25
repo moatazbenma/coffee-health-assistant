@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth, homeFor } from '../auth/AuthContext.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 
@@ -17,7 +17,6 @@ function targetFor(me, from) {
 
 export default function LoginPage() {
   const { user, login } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from;
   const [email, setEmail] = useState('');
@@ -25,6 +24,8 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
+  // Single redirect for both cases: already logged in when the page opened, or just logged in here.
+  // Without `from` this is homeFor(user); after a protected-page bounce it is that page.
   if (user) return <Navigate to={targetFor(user, from)} replace />;
 
   async function handleSubmit(e) {
@@ -32,8 +33,8 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      const me = await login(email, password);
-      navigate(targetFor(me, from), { replace: true });
+      // On success AuthContext sets `user`; the redirect at the top sends the user to targetFor(user, from).
+      await login(email, password);
     } catch (err) {
       setError(err.code === 'BAD_CREDENTIALS' ? { message: 'Wrong email or password.' } : err);
       setBusy(false);

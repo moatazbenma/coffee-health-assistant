@@ -1,30 +1,36 @@
-import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 import { useAuth, homeFor } from '../auth/AuthContext.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 
 export default function RegisterPage() {
   const { user, register } = useAuth();
-  const navigate = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
+  // True while this page's own form is registering, so the redirect below can tell a brand-new
+  // account (go fill the profile) from a user who was already logged in (go home).
+  const justRegistered = useRef(false);
 
-  if (user) return <Navigate to={homeFor(user)} replace />;
+  if (user) {
+    const target = justRegistered.current && user.role === 'CUSTOMER' ? '/profile' : homeFor(user);
+    return <Navigate to={target} replace />;
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     setFieldErrors({});
+    justRegistered.current = true;
     try {
-      const me = await register(name, email, password);
-      // New accounts are customers: fill the profile first.
-      navigate(me.role === 'CUSTOMER' ? '/profile' : homeFor(me), { replace: true });
+      // On success AuthContext sets `user`; the redirect at the top then sends new customers to /profile.
+      await register(name, email, password);
     } catch (err) {
+      justRegistered.current = false;
       if (err.code === 'EMAIL_TAKEN') {
         setFieldErrors({ email: 'This email is already registered.' });
         setError({ message: 'This email is already registered. Try logging in.' });
