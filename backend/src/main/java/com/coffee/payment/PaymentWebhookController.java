@@ -49,7 +49,11 @@ public class PaymentWebhookController {
             return new WebhookResult(paymentService.applyWebhookEvent(event, newStatus));
         } catch (DataIntegrityViolationException e) {
             // The same event arrived twice at the same moment: the unique event_id stopped the second one.
-            return new WebhookResult("DUPLICATE");
+            // Any other database error is NOT a duplicate and becomes a 500.
+            if (paymentService.isKnownEvent(event.eventId())) {
+                return new WebhookResult("DUPLICATE");
+            }
+            throw e;
         }
     }
 

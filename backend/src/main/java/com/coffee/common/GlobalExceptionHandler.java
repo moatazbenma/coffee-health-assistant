@@ -31,6 +31,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApi(ApiException ex) {
+        if (ex.getFieldErrors() != null) {
+            return build(ApiError.validation(ex.getMessage(), ex.getFieldErrors()));
+        }
         return build(ApiError.of(ex.getStatus().value(), ex.getCode(), ex.getMessage()));
     }
 

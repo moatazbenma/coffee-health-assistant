@@ -2,6 +2,7 @@ package com.coffee.payment;
 
 import com.coffee.common.ApiException;
 import com.coffee.order.Order;
+import com.coffee.order.OrderStatus;
 import com.coffee.payment.PaymentDtos.PaymentDto;
 import com.coffee.payment.PaymentDtos.WebhookEvent;
 import org.springframework.beans.factory.annotation.Value;
@@ -98,30 +99,32 @@ public class PaymentService {
     }
 
     /**
-     * Applies a webhook event whose signature was already checked. Contract section 6, steps 2 to 6,
-     * in this order. Nothing changes unless all checks pass (only a due expiry is saved, see noRollbackFor).
+     * Applies a webhook event whose signature was already checked (contract section 6).
+     * The payment row is locked FIRST, so two identical events that arrive at the same moment are handled
+     * one after the other: the second one then sees the stored event id and answers DUPLICATE.
+     * Nothing changes unless all checks pass (only a due expiry is saved, see noRollbackFor).
      *
      * @return "APPLIED" or "DUPLICATE"
      */
     @Transactional(noRollbackFor = ApiException.class)
     public String applyWebhookEvent(WebhookEvent event, PaymentStatus newStatus) {
-        // 2. the same event was already applied: change nothing
-        if (events.existsByEventId(event.eventId())) {
-            return "DUPLICATE";
-        }
-        // 3. unknown reference
+        // unknown reference (lock the row of a known one)
         Payment payment = payments.findByReferenceForUpdate(event.reference())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "UNKNOWN_REFERENCE",
                         "Unknown payment reference"));
-        // 4. the amount must be exactly the amount of the payment
+        // the same event was already applied: change nothing
+        if (events.existsByEventId(event.eventId())) {
+            return "DUPLICATE";
+        }
+        // the amount must be exactly the amount of the payment
         if (event.amountIdr() != payment.getAmountIdr()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "AMOUNT_MISMATCH",
                     "The amount does not match the payment");
         }
-        // 5. only a PENDING (and not expired) payment can change
+        // only a PENDING (and not expired) payment of a not cancelled order can change
         expireIfDue(payment);
         requirePending(payment);
-        // 6. store the event id (unique) and change the status; paidAt is our own server time
+        // store the event id (unique) and change the status; paidAt is our own server time
         Instant now = Instant.now(clock);
         events.saveAndFlush(new PaymentEvent(event.eventId(), payment.getId(), newStatus, now));
         if (newStatus == PaymentStatus.PAID) {
@@ -130,6 +133,21 @@ public class PaymentService {
             payment.markFailed();
         }
         return "APPLIED";
+    }
+
+    /** True if a webhook event with this id was already stored. */
+    @Transactional(readOnly = true)
+    public boolean isKnownEvent(String eventId) {
+        return events.existsByEventId(eventId);
+    }
+
+    /**
+     * Marks every PENDING payment past its expiry time as EXPIRED in one statement.
+     * Used before counting payments per status (admin analytics).
+     */
+    @Transactional
+    public int expireAllDue() {
+        return payments.expireAllDue(PaymentStatus.EXPIRED, PaymentStatus.PENDING, Instant.now(clock));
     }
 
     private Payment loadOwn(long userId, long paymentId) {
@@ -145,6 +163,10 @@ public class PaymentService {
     }
 
     private static void requirePending(Payment payment) {
+        if (payment.getOrder().getStatus() == OrderStatus.CANCELLED) {
+            throw new ApiException(HttpStatus.CONFLICT, "PAYMENT_NOT_PENDING",
+                    "This order was cancelled and can no longer be paid");
+        }
         if (payment.getStatus() != PaymentStatus.PENDING) {
             throw new ApiException(HttpStatus.CONFLICT, "PAYMENT_NOT_PENDING",
                     "This payment is " + payment.getStatus() + " and can no longer change");

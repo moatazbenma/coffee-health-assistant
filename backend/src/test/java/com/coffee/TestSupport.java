@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Helpers shared by the API tests: register/login through the real endpoints and keep the session. */
@@ -128,5 +129,28 @@ public abstract class TestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("X-Signature", webhookSigner.sign(raw))
                 .content(raw));
+    }
+
+    /**
+     * Saves a complete profile through PUT /api/profile. Flavor preferences: sweetness 3, bitterness 2,
+     * acidity 2, milkiness 5. personalLimitMg may be null.
+     */
+    protected void putProfile(MockHttpSession customer, String name, int age, String sensitivity, boolean pregnant,
+                              boolean lactoseIntolerant, boolean limitsSugar, Integer personalLimitMg)
+            throws Exception {
+        String body = """
+                {"name":"%s","age":%d,"caffeineSensitivity":"%s","pregnant":%b,"lactoseIntolerant":%b,
+                 "limitsSugar":%b,"dailyCaffeineLimitMg":%s,"sweetness":3,"bitterness":2,"acidity":2,"milkiness":5}"""
+                .formatted(name, age, sensitivity, pregnant, lactoseIntolerant, limitsSugar, personalLimitMg);
+        mvc.perform(put("/api/profile").session(customer).with(realCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+    }
+
+    /** Pays an order (OrderDto JSON) with a correctly signed PAID webhook. */
+    protected void payOrder(JsonNode order) throws Exception {
+        sendSignedWebhook(webhookBody(UUID.randomUUID().toString(), order.get("payment").get("reference").asText(),
+                order.get("totalIdr").asLong(), "PAID"))
+                .andExpect(status().isOk());
     }
 }

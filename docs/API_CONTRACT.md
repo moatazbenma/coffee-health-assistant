@@ -307,8 +307,8 @@ Body:
 `status` is `PAID` or `FAILED`.
 Processing order (nothing changes unless all checks pass):
 1. Signature missing/wrong -> `401 INVALID_SIGNATURE` (constant-time compare).
-2. `eventId` already stored -> `200 {"result":"DUPLICATE"}` and nothing changes.
-3. Unknown reference -> `404 UNKNOWN_REFERENCE`.
+2. Unknown reference -> `404 UNKNOWN_REFERENCE` (the payment row is then locked for the rest of the steps).
+3. `eventId` already stored -> `200 {"result":"DUPLICATE"}` and nothing changes.
 4. Amount differs -> `400 AMOUNT_MISMATCH`.
 5. Payment not `PENDING` (after expiry check) -> `409 PAYMENT_NOT_PENDING`.
 6. Store event id (table `payment_events`, unique column `event_id`), set status, set `paidAt` = server time now
@@ -338,7 +338,7 @@ Response `200`:
   "recommendations": [
     { "productId": 3, "productName": "Iced Oat Latte", "category": "COLD_COFFEE", "priceIdr": 35000,
       "caffeineMg": 120, "sugarG": 9, "containsLactose": false,
-      "score": 0.87,
+      "score": 0.87,   // raw model value, not rounded
       "reason": "Milkiness 5 matches your 5; lactose-free; 120 mg fits your remaining 280 mg today" }
   ],
   "removedByRules": { "lactose": 4, "caffeine": 1, "sugar": 2 },
@@ -386,7 +386,7 @@ Response `200`:
   "disclaimer": "General information only, not medical advice."
 }
 ```
-`percentOfLimit` = round(todayMg * 100 / dailyLimitMg) (if limit is 0: 100 when todayMg > 0 ... use 100 when limit 0).
+`percentOfLimit` = round(todayMg * 100 / dailyLimitMg) (if the limit is 0, `percentOfLimit` is 100: a 0 mg personal limit means no caffeine at all).
 `warningLevel`: `LIMIT_100` if percent >= 100, `WARNING_80` if >= 80, else `NONE`.
 
 ---

@@ -40,10 +40,9 @@ class SecurityRulesTest extends TestSupport {
         MockHttpSession admin = loginNewAdmin();
         mvc.perform(get("/api/admin/products").session(admin)).andExpect(status().isOk());
         mvc.perform(get("/api/admin/orders").session(admin)).andExpect(status().isOk());
-        // The analytics controller comes in Phase 4: the security rule already lets the admin through (404, not 403).
         mvc.perform(get("/api/admin/analytics").session(admin))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentsByStatus").exists());
     }
 
     @Test

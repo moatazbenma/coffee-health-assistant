@@ -109,6 +109,53 @@ class OrderApiTest extends TestSupport {
     }
 
     @Test
+    void mergedQuantityAbove20IsRejected() throws Exception {
+        MockHttpSession customer = registerCustomer(uniqueEmail("merge"));
+        mvc.perform(post("/api/orders").session(customer).with(realCsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"productId\":1,\"quantity\":11},{\"productId\":1,\"quantity\":10}]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.items").isNotEmpty());
+        mvc.perform(get("/api/orders").session(customer)).andExpect(jsonPath("$.length()").value(0));
+
+        // exactly 20 after merging is fine
+        JsonNode order = placeOrder(customer,
+                "{\"items\":[{\"productId\":1,\"quantity\":10},{\"productId\":1,\"quantity\":10}]}");
+        assertThat(order.get("items").size()).isEqualTo(1);
+        assertThat(order.get("items").get(0).get("quantity").asInt()).isEqualTo(20);
+    }
+
+    @Test
+    void cancellingAnUnpaidOrderFailsItsPaymentSoItCanNeverBePaid() throws Exception {
+        MockHttpSession admin = loginNewAdmin();
+        MockHttpSession customer = registerCustomer(uniqueEmail("cancel"));
+        JsonNode order = placeOrder(customer, "{\"items\":[{\"productId\":2,\"quantity\":1}]}");
+        long paymentId = order.get("payment").get("id").asLong();
+
+        changeStatus(admin, "/api/admin/orders/" + order.get("id").asLong() + "/status", "CANCELLED")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.payment.status").value("FAILED"));
+        mvc.perform(get("/api/payments/" + paymentId).session(customer))
+                .andExpect(jsonPath("$.status").value("FAILED"));
+
+        // simulate is refused
+        mvc.perform(post("/api/payments/" + paymentId + "/simulate").session(customer).with(realCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"outcome\":\"PAID\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PAYMENT_NOT_PENDING"));
+        // a correctly signed webhook is refused too
+        sendSignedWebhook(webhookBody(UUID.randomUUID().toString(), order.get("payment").get("reference").asText(),
+                order.get("totalIdr").asLong(), "PAID"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PAYMENT_NOT_PENDING"));
+        mvc.perform(get("/api/payments/" + paymentId).session(customer))
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.paidAt").isEmpty());
+    }
+
+    @Test
     void editingAProductDoesNotChangeOldOrders() throws Exception {
         MockHttpSession admin = loginNewAdmin();
         long id = createProduct(admin, "Old Price Brew", 20000, 100);

@@ -25,6 +25,9 @@ import java.util.Map;
 @Service
 public class OrderService {
 
+    /** Most units of one product in one order (also after merging duplicate lines). */
+    private static final int MAX_QUANTITY = 20;
+
     private final OrderRepository orders;
     private final ProductRepository products;
     private final UserRepository users;
@@ -50,6 +53,10 @@ public class OrderService {
         Map<Long, Integer> quantities = new LinkedHashMap<>();
         for (CheckoutItem item : request.items()) {
             quantities.merge(item.productId(), item.quantity(), Integer::sum);
+        }
+        if (quantities.values().stream().anyMatch(q -> q > MAX_QUANTITY)) {
+            throw ApiException.validation("Request validation failed",
+                    Map.of("items", "the total quantity of one product must be at most " + MAX_QUANTITY));
         }
 
         User user = users.findById(userId).orElseThrow(() -> ApiException.notFound("User not found"));
@@ -86,7 +93,10 @@ public class OrderService {
         return toDtos(orders.findAllByOrderByCreatedAtDescIdDesc());
     }
 
-    /** Admin status change with exactly the allowed transitions. An unpaid order cannot be prepared. */
+    /**
+     * Admin status change with exactly the allowed transitions. An unpaid order cannot be prepared.
+     * Cancelling an order whose payment is still PENDING marks that payment FAILED (same transaction).
+     */
     @Transactional
     public OrderDto changeStatus(long orderId, OrderStatus next) {
         Order order = orders.findById(orderId).orElseThrow(() -> ApiException.notFound("Order not found"));
@@ -96,6 +106,10 @@ public class OrderService {
         }
         if (next == OrderStatus.PREPARING && payment.getStatus() != PaymentStatus.PAID) {
             throw invalidChange("The order cannot be prepared before it is paid");
+        }
+        if (next == OrderStatus.CANCELLED && payment.getStatus() == PaymentStatus.PENDING) {
+            // A cancelled order can never be paid afterwards.
+            payment.markFailed();
         }
         order.setStatus(next);
         return OrderDto.from(order, PaymentDto.from(payment));
