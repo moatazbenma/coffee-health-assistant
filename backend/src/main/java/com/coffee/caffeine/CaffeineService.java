@@ -97,12 +97,12 @@ public class CaffeineService {
                 last7Days, CaffeineDtos.DISCLAIMER);
     }
 
-    /** round(todayMg * 100 / limit); with a limit of 0 the limit counts as reached (100). */
+    /** floor(todayMg * 100 / limit), so 399 of 400 is 99; with a limit of 0 the limit counts as reached (100). */
     static int percentOfLimit(int todayMg, int limitMg) {
         if (limitMg <= 0) {
             return 100;
         }
-        return (int) Math.round(todayMg * 100.0 / limitMg);
+        return (int) (todayMg * 100L / limitMg);
     }
 
     private LocalDate today() {

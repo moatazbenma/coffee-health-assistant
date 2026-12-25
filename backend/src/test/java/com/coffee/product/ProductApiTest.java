@@ -1,12 +1,17 @@
 package com.coffee.product;
 
 import com.coffee.TestSupport;
+import com.coffee.recommendation.RecommendationHistory;
+import com.coffee.recommendation.RecommendationHistoryRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
+
+import java.time.Instant;
 
 import static com.coffee.TestSupport.realCsrf;
 import static org.hamcrest.Matchers.everyItem;
@@ -25,6 +30,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class ProductApiTest extends TestSupport {
+
+    @Autowired
+    private RecommendationHistoryRepository recommendationHistory;
 
     @Test
     void publicMenuFiltersByCategoryAndRejectsUnknownCategory() throws Exception {
@@ -115,5 +123,21 @@ class ProductApiTest extends TestSupport {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PRODUCT_HAS_ORDERS"));
         mvc.perform(get("/api/products/" + ordered)).andExpect(status().isOk());
+    }
+
+    @Test
+    void productWithRecommendationHistoryButNoOrdersCannotBeDeleted() throws Exception {
+        MockHttpSession admin = loginNewAdmin();
+        long recommended = createProduct(admin, "Recommended Brew", 20000, 50);
+        String email = uniqueEmail("histowner");
+        registerCustomer(email);
+        long userId = userRepository.findByEmail(email).orElseThrow().getId();
+        recommendationHistory.save(new RecommendationHistory(userId, Instant.parse("2026-12-25T03:00:00Z"), 1,
+                recommended, 0.9, "Test reason"));
+
+        mvc.perform(delete("/api/admin/products/" + recommended).session(admin).with(realCsrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_HAS_ORDERS"));
+        mvc.perform(get("/api/products/" + recommended)).andExpect(status().isOk());
     }
 }

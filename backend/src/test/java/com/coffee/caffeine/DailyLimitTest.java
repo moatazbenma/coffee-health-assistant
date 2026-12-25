@@ -62,4 +62,15 @@ class DailyLimitTest {
         assertThat(WarningLevel.forPercent(100)).isEqualTo(WarningLevel.LIMIT_100);
         assertThat(CaffeineService.percentOfLimit(0, 0)).isEqualTo(100);
     }
+
+    @Test
+    void percentIsFloorSoAlmostAtLimitIsStillOnlyAWarning() {
+        int percent = CaffeineService.percentOfLimit(399, 400);
+        assertThat(percent).isEqualTo(99);
+        assertThat(WarningLevel.forPercent(percent)).isEqualTo(WarningLevel.WARNING_80);
+        assertThat(CaffeineService.percentOfLimit(400, 400)).isEqualTo(100);
+        assertThat(WarningLevel.forPercent(CaffeineService.percentOfLimit(400, 400)))
+                .isEqualTo(WarningLevel.LIMIT_100);
+        assertThat(CaffeineService.percentOfLimit(319, 400)).isEqualTo(79); // 79.75 is not rounded up to 80
+    }
 }

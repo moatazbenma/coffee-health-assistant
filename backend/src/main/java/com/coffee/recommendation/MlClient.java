@@ -14,7 +14,8 @@ import org.springframework.web.client.RestClientException;
 import java.util.List;
 
 /**
- * Calls the ML service: POST {app.ml.base-url}/predict with connect and read timeout app.ml.timeout-ms.
+ * Calls the ML service: POST {app.ml.base-url}/predict within a total budget of app.ml.timeout-ms
+ * (connect timeout min(500, total / 4) ms, read timeout = the rest).
  * Any problem (down, slow, non-2xx, bad body, wrong number of scores, score outside 0..1) becomes
  * 503 ML_UNAVAILABLE. There is no fallback: we never invent recommendations.
  * The feature payload is never logged.
@@ -32,10 +33,21 @@ public class MlClient {
     public MlClient(RestClient.Builder builder,
                     @Value("${app.ml.base-url}") String baseUrl,
                     @Value("${app.ml.timeout-ms}") int timeoutMs) {
+        // One total budget (2 s by default): a short connect timeout, the rest for reading the answer.
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(timeoutMs);
-        factory.setReadTimeout(timeoutMs);
+        factory.setConnectTimeout(connectTimeoutMs(timeoutMs));
+        factory.setReadTimeout(readTimeoutMs(timeoutMs));
         this.restClient = builder.baseUrl(baseUrl).requestFactory(factory).build();
+    }
+
+    /** Connect timeout: a quarter of the total budget, at most 500 ms (2000 -> 500). */
+    static int connectTimeoutMs(int totalMs) {
+        return Math.min(500, totalMs / 4);
+    }
+
+    /** Read timeout: what is left of the total budget after connecting (2000 -> 1500). */
+    static int readTimeoutMs(int totalMs) {
+        return totalMs - connectTimeoutMs(totalMs);
     }
 
     record PredictRequest(List<MlFeatures> items) {

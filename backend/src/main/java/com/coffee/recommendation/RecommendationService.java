@@ -19,7 +19,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -37,6 +39,8 @@ import java.util.stream.Collectors;
 
 /**
  * Recommendations (API contract section 7): ML scores first, then the health rules, then the top 3.
+ * The ML HTTP call runs outside any database transaction: data is read in a short read-only
+ * transaction first, and the history rows are saved in a second short transaction afterwards.
  * Never logs profile (health) values or the feature payload.
  */
 @Service
@@ -53,10 +57,12 @@ public class RecommendationService {
     private final MlClient mlClient;
     private final HealthRules healthRules;
     private final Clock clock;
+    private final TransactionTemplate readOnlyTx;
+    private final TransactionTemplate writeTx;
 
     public RecommendationService(ProfileService profileService, CaffeineService caffeineService,
                                  ProductRepository products, RecommendationHistoryRepository history,
-                                 MlClient mlClient, Clock clock,
+                                 MlClient mlClient, Clock clock, PlatformTransactionManager transactionManager,
                                  @Value("${app.health.high-sugar-g}") int highSugarG) {
         this.profileService = profileService;
         this.caffeineService = caffeineService;
@@ -65,44 +71,36 @@ public class RecommendationService {
         this.mlClient = mlClient;
         this.clock = clock;
         this.healthRules = new HealthRules(highSugarG);
+        this.readOnlyTx = new TransactionTemplate(transactionManager);
+        this.readOnlyTx.setReadOnly(true);
+        this.writeTx = new TransactionTemplate(transactionManager);
     }
 
     /** A product with its ML score, before the health rules. */
     private record Scored(Product product, double score) {
     }
 
-    @Transactional
-    public RecommendationResponse recommend(long userId) {
-        // 1. profile, paid orders of the last 30 days, today's caffeine
-        Profile profile = profileService.getEntity(userId);
-        if (profile.getAge() == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "PROFILE_INCOMPLETE",
-                    "Please complete your profile (at least your age) to get recommendations.");
-        }
-        // Truncated to microseconds: the DATETIME(6) column keeps exactly this value, so history rows group well.
-        Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
-        Map<Long, Product> allProducts = products.findAll().stream()
-                .collect(Collectors.toMap(Product::getId, Function.identity()));
-        Map<Long, Integer> pastPerProduct = new HashMap<>();
-        Map<Category, Integer> pastPerCategory = new EnumMap<>(Category.class);
-        for (PastOrderRow row : history.findPaidItemsSince(userId, PaymentStatus.PAID,
-                now.minus(PAST_ORDERS_WINDOW))) {
-            pastPerProduct.merge(row.productId(), row.quantity(), Integer::sum);
-            Product ordered = allProducts.get(row.productId());
-            if (ordered != null) {
-                pastPerCategory.merge(ordered.getCategory(), row.quantity(), Integer::sum);
-            }
-        }
-        CaffeineDtos.DailyLimit limit = caffeineService.dailyLimit(profile);
-        int remainingMg = Math.max(0, limit.mg() - caffeineService.todayMg(userId));
+    /** Everything read from the database before the ML call. */
+    private record Loaded(Profile profile, Instant now, Map<Long, Integer> pastPerProduct,
+                          Map<Category, Integer> pastPerCategory, int remainingMg, List<Product> available) {
+    }
 
-        // 2. one feature row per available product -> ML scores
-        List<Product> available = products.findByAvailableTrueOrderByNameAsc();
+    /** Not @Transactional on purpose: no database transaction is open while we wait for the ML service. */
+    public RecommendationResponse recommend(long userId) {
+        // 1. read (short read-only transaction)
+        Loaded data = readOnlyTx.execute(status -> load(userId));
+        Profile profile = data.profile();
+        Instant now = data.now();
+        Map<Long, Integer> pastPerProduct = data.pastPerProduct();
+        int remainingMg = data.remainingMg();
+        List<Product> available = data.available();
+
+        // 2. one feature row per available product -> ML scores (no transaction open)
         List<Scored> scored = new ArrayList<>();
         if (!available.isEmpty()) {
             List<MlFeatures> rows = available.stream()
                     .map(p -> features(profile, p, pastPerProduct.getOrDefault(p.getId(), 0),
-                            pastPerCategory.getOrDefault(p.getCategory(), 0)))
+                            data.pastPerCategory().getOrDefault(p.getCategory(), 0)))
                     .toList();
             List<Double> scores = mlClient.predict(rows);
             for (int i = 0; i < available.size(); i++) {
@@ -126,27 +124,60 @@ public class RecommendationService {
             }
         }
 
-        // 4. sort by score (highest first), top 3, save in history
+        // 4. sort by score (highest first), top 3
         List<Scored> top = passing.stream()
                 .sorted(Comparator.comparingDouble(Scored::score).reversed()
                         .thenComparing(s -> s.product().getId()))
                 .limit(TOP_N)
                 .toList();
         List<RecommendationItem> items = new ArrayList<>();
+        List<RecommendationHistory> historyRows = new ArrayList<>();
         int rank = 1;
         for (Scored s : top) {
             Product p = s.product();
             String reason = reason(profile, p, remainingMg, pastPerProduct.containsKey(p.getId()));
-            history.save(new RecommendationHistory(userId, now, rank++, p.getId(), s.score(), reason));
+            historyRows.add(new RecommendationHistory(userId, now, rank++, p.getId(), s.score(), reason));
             items.add(new RecommendationItem(p.getId(), p.getName(), p.getCategory(), p.getPriceIdr(),
                     p.getCaffeineMg(), p.getSugarG(), p.isContainsLactose(), s.score(), reason));
         }
 
-        // 5. nothing passes: say so (no invented replacement)
+        // 5. save in history (short write transaction)
+        if (!historyRows.isEmpty()) {
+            writeTx.executeWithoutResult(status -> history.saveAll(historyRows));
+        }
+
+        // 6. nothing passes: say so (no invented replacement)
         RemovedByRules removedByRules = new RemovedByRules(removed.getOrDefault(Rule.LACTOSE, 0),
                 removed.getOrDefault(Rule.CAFFEINE, 0), removed.getOrDefault(Rule.SUGAR, 0));
         return new RecommendationResponse(now, items, removedByRules,
                 items.isEmpty() ? RecommendationDtos.NOTHING_PASSES : null, CaffeineDtos.DISCLAIMER);
+    }
+
+    /** Step 1: profile, paid orders of the last 30 days, today's caffeine, available products. */
+    private Loaded load(long userId) {
+        Profile profile = profileService.getEntity(userId);
+        if (profile.getAge() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PROFILE_INCOMPLETE",
+                    "Please complete your profile (at least your age) to get recommendations.");
+        }
+        // Truncated to microseconds: the DATETIME(6) column keeps exactly this value, so history rows group well.
+        Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+        Map<Long, Product> allProducts = products.findAll().stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity()));
+        Map<Long, Integer> pastPerProduct = new HashMap<>();
+        Map<Category, Integer> pastPerCategory = new EnumMap<>(Category.class);
+        for (PastOrderRow row : history.findPaidItemsSince(userId, PaymentStatus.PAID,
+                now.minus(PAST_ORDERS_WINDOW))) {
+            pastPerProduct.merge(row.productId(), row.quantity(), Integer::sum);
+            Product ordered = allProducts.get(row.productId());
+            if (ordered != null) {
+                pastPerCategory.merge(ordered.getCategory(), row.quantity(), Integer::sum);
+            }
+        }
+        CaffeineDtos.DailyLimit limit = caffeineService.dailyLimit(profile);
+        int remainingMg = Math.max(0, limit.mg() - caffeineService.todayMg(userId));
+        List<Product> available = products.findByAvailableTrueOrderByNameAsc();
+        return new Loaded(profile, now, pastPerProduct, pastPerCategory, remainingMg, available);
     }
 
     /** The last 10 runs of the user, newest first. */

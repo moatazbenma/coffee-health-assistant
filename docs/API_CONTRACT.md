@@ -55,7 +55,7 @@ Error codes used:
 | 404 | `UNKNOWN_REFERENCE` | Webhook payment reference not found |
 | 409 | `EMAIL_TAKEN` | Register with existing email |
 | 409 | `PRODUCT_UNAVAILABLE` | Checkout contains an unavailable or unknown product |
-| 409 | `PRODUCT_HAS_ORDERS` | Delete product that appears in an order |
+| 409 | `PRODUCT_HAS_ORDERS` | Delete product that appears in an order or in recommendation history |
 | 409 | `INVALID_STATUS_CHANGE` | Order status change not allowed (e.g. unpaid -> PREPARING) |
 | 409 | `PAYMENT_NOT_PENDING` | Simulate/webhook on a payment that is not `PENDING` (paid, failed or expired) |
 | 405 | `METHOD_NOT_ALLOWED` | HTTP method not supported |
@@ -200,7 +200,7 @@ ADMIN. Same body as POST. Response `200`: `ProductDto`. Old orders keep their sa
 ADMIN. Request `{ "available": false }`. Response `200`: `ProductDto`.
 
 ### DELETE /api/admin/products/{id}
-ADMIN. `204` if the product has no order items, else `409 PRODUCT_HAS_ORDERS`.
+ADMIN. `204` if the product has no order items and no recommendation history rows, else `409 PRODUCT_HAS_ORDERS`.
 
 ### Seed products (12, Flyway migration)
 Must include at least 2 decaf (`caffeineMg = 0` or very low, name contains "Decaf") and at least 4 lactose-free
@@ -322,7 +322,7 @@ Processing order (nothing changes unless all checks pass):
 No body. Steps:
 1. Load the profile (`400 PROFILE_INCOMPLETE` if age is null), the user's paid orders from the last 30 days, today's caffeine.
 2. For every available product build one feature row (see section 9) and call ML `POST /predict`
-   with timeout 2 s (connect + read). Error, timeout or wrong number of scores -> `503 ML_UNAVAILABLE`
+   with a total timeout of 2 s (connect 500 ms + read 1500 ms). Error, timeout or wrong number of scores -> `503 ML_UNAVAILABLE`
    with message `"Recommendation service is unavailable right now. Please try again later. Ordering still works."`
 3. Apply health rules AFTER the model:
    - `lactoseIntolerant` -> remove `containsLactose = true`.
@@ -386,7 +386,7 @@ Response `200`:
   "disclaimer": "General information only, not medical advice."
 }
 ```
-`percentOfLimit` = round(todayMg * 100 / dailyLimitMg) (if the limit is 0, `percentOfLimit` is 100: a 0 mg personal limit means no caffeine at all).
+`percentOfLimit` = floor(todayMg * 100 / dailyLimitMg) (floor, so 399/400 is 99 and not yet LIMIT_100) (if the limit is 0, `percentOfLimit` is 100: a 0 mg personal limit means no caffeine at all).
 `warningLevel`: `LIMIT_100` if percent >= 100, `WARNING_80` if >= 80, else `NONE`.
 
 ---

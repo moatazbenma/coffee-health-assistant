@@ -12,6 +12,8 @@ import java.util.List;
 
 public interface RecommendationHistoryRepository extends JpaRepository<RecommendationHistory, Long> {
 
+    boolean existsByProductId(Long productId);
+
     /** The newest run times of a user (use a Pageable to take only the last N runs). */
     @Query("select distinct h.runAt from RecommendationHistory h where h.userId = :userId order by h.runAt desc")
     List<Instant> findRunTimes(@Param("userId") long userId, Pageable pageable);

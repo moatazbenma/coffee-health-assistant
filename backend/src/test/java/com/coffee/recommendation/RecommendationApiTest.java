@@ -15,11 +15,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -205,5 +207,27 @@ class RecommendationApiTest extends TestSupport {
         mvc.perform(post("/api/recommendations").session(admin).with(realCsrf())).andExpect(status().isForbidden());
         mvc.perform(get("/api/recommendations/history").session(admin)).andExpect(status().isForbidden());
         mvc.perform(post("/api/recommendations").with(realCsrf())).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void noDatabaseTransactionIsOpenDuringTheMlCall() throws Exception {
+        AtomicBoolean transactionDuringMlCall = new AtomicBoolean(true);
+        when(mlClient.predict(anyList())).thenAnswer(inv -> {
+            transactionDuringMlCall.set(TransactionSynchronizationManager.isActualTransactionActive());
+            int n = inv.<List<?>>getArgument(0).size();
+            return IntStream.range(0, n).mapToObj(i -> (i + 1.0) / (n + 1)).toList();
+        });
+        MockHttpSession customer = registerCustomer(uniqueEmail("notx"));
+        putProfile(customer, "NoTx", 30, "MEDIUM", false, false, false, null);
+
+        JsonNode result = recommend(customer);
+
+        assertThat(transactionDuringMlCall.get()).isFalse();
+        assertThat(result.get("recommendations").size()).isEqualTo(3);
+        // the history is still saved (in its own short transaction after the call)
+        JsonNode history = json(mvc.perform(get("/api/recommendations/history").session(customer))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(history.size()).isEqualTo(1);
+        assertThat(history.get(0).get("items").size()).isEqualTo(3);
     }
 }
