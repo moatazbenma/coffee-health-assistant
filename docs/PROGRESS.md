@@ -2,19 +2,20 @@
 
 ## Done
 - Phase 1 Foundation: folders, `.gitignore`, `.gitattributes`, `.env.example`, `docker-compose.yml`, subagent files, `docs/API_CONTRACT.md`.
-- Phase 2 Base:
-  - backend: schema (all tables), 12 seed products, security (session + CSRF + BCrypt), auth, profile, seed users. 19 tests pass.
-  - frontend: Vite app, api helper, auth context, layout, login/register/profile pages, placeholders, Dockerfile + nginx. Build ok.
-  - ml-service: synthetic data, MLP + logistic baseline, FastAPI `/predict`, 21 tests pass.
+- Phase 2 Base: backend auth/profile/schema/seed products/security; frontend base pages; complete ML service. Reviewed, fixes applied in Phase 3.
+- Phase 3 Shop: backend products, orders, simulated QRIS payment + signed webhook, seed orders (42 tests pass);
+  frontend menu, cart, checkout, payment, orders, admin products/orders. Reviewed, fixes sent with Phase 4.
+- Phase 4 frontend: recommendations, caffeine, analytics pages (build ok).
 
 ## In progress
-- Phase 2 review.
+- Phase 4 backend: Part A review fixes written (uncompiled), recommendation/caffeine/analytics being built.
 
 ## Next
-- Phase 3 Shop (products admin, cart, orders, simulated QRIS payment + webhook, seed past orders).
-- Phase 4 Smart features (recommendations, caffeine, analytics).
-- Phase 5 Finish (Docker run, end-to-end path, screenshots, README, push).
+- Phase 4 review, Phase 5: Docker run, end-to-end path, screenshots, README, push.
 
 ## Notes / open issues
-- Docker Desktop not running (checked at start and after Phase 2). Docker build/run not verified yet.
-- Backend tests: use `TestSupport.realCsrf()`, not `csrf()` (see contract section 12).
+- 2026-12-25: drive C: ran out of space (0 bytes) during the first ML Docker image build. Build stopped, Docker Desktop
+  stopped, regenerable outputs removed (`backend/target`, `frontend/dist`, `ml-service/.venv`). Recreate the venv with
+  `py -3.12 -m venv ml-service/.venv && ml-service/.venv/Scripts/pip install -r ml-service/requirements.txt`.
+  The full Docker run needs roughly 10-15 GB free.
+- Backend tests: use `TestSupport.realCsrf()`, not `csrf()` (contract section 12).
